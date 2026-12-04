@@ -12,6 +12,7 @@
     <link type="favicon" rel="shortcut icon" href="public/img/favicon.png" />
     <link href="public/css/normalize.css" rel="stylesheet" media="screen">
     <link href="public/css/style.min.css" rel="stylesheet" media="screen">
+    <link href="public/css/date.css?v=20261203c" rel="stylesheet" media="screen">
     <script>
         // 自动判断语言并切换
         const browserLanguage = navigator.language || navigator.userLanguage;
@@ -132,7 +133,7 @@
                         </div>
                     </h1>
                     <div class="add-content-wrapper">
-                        <input type="text" rows="3" class="add-content" placeholder="新增待办事项..." v-model="newTodoTitle"
+                        <input type="text" rows="3" class="add-content" :placeholder="selectedRel ? '在' + selectedRel + '（' + selectedDateLabel + '）新增待办...' : '新增 ' + selectedDateLabel + ' 的待办...'" v-model="newTodoTitle"
                             @keyup.enter="addTodo" :class='{empty:emptyChecked}' />
                         <transition name="tips">
                             <div class="tips" v-if='emptyChecked' style="color:red">💡请输入内容！</div>
@@ -144,9 +145,46 @@
             </div>
             <div class="container main">
                 <div class="todo-list-box">
+                    <div class="date-head">
+                        <div class="date-head-left" @click="toggleCalendar" title="展开月历选择日期">
+                            <span class="date-head-title">📅 {{ selectedDateLabel }} {{ selectedWeek }}</span>
+                            <span class="date-rel" v-if="selectedRel" :class="{past: selectedRel === '昨天'}">{{ selectedRel }}</span>
+                            <span class="date-count">共 {{ dayTodos.length }} 项 · 未完成 {{ dayLeftTodos.length }}</span>
+                            <span class="date-caret" :class="{open: calendarOpen}">▼</span>
+                        </div>
+                        <div class="date-nav">
+                            <button type="button" title="前一天" @click="stepDay(-1)">‹</button>
+                            <button type="button" class="date-today" @click="goToday">今天</button>
+                            <button type="button" title="后一天" @click="stepDay(1)">›</button>
+                        </div>
+                    </div>
+                    <div class="cal-panel" v-if="calendarOpen">
+                        <div class="cal-inner">
+                            <div class="cal-head">
+                                <button type="button" class="cal-nav" title="上个月" @click="changeMonth(-1)">‹</button>
+                                <div class="cal-title">{{ calendarTitle }}</div>
+                                <button type="button" class="cal-nav" title="下个月" @click="changeMonth(1)">›</button>
+                            </div>
+                            <div class="cal-week">
+                                <span v-for="w in ['一','二','三','四','五','六','日']" :key="w">{{ w }}</span>
+                            </div>
+                            <div class="cal-grid">
+                                <div v-for="cell in calendarCells" :key="cell.key" class="cal-cell"
+                                    :class="{out: !cell.inMonth, today: cell.isToday, selected: cell.isSelected}"
+                                    @click="selectDate(cell.key)">
+                                    <span>{{ cell.day }}</span>
+                                    <i v-if="cell.count" class="cal-dot"></i>
+                                </div>
+                            </div>
+                            <div class="cal-foot">
+                                <button type="button" class="cal-today-btn" @click="goToday">回到今天</button>
+                                <span class="cal-legend">• 有未完成事项</span>
+                            </div>
+                        </div>
+                    </div>
                     <div class="bar-message">
                         <input type="button" class="btn btn-label btn-allFinish" value="全部标为完成"
-                            @click="markAllAsCompleted" v-if="todos.length || recycleBin.length" />
+                            @click="markAllAsCompleted" v-if="dayTodos.length" />
                         <template>
                             <div>
                                 <div v-if="!isEditing" @dblclick="editText" class="bar-message-text">
@@ -160,8 +198,8 @@
                           </template>
                     </div>
 
-                    <ul v-if="!todos.length && showEmptyTips" class="empty-tips">
-                        <li> 添加你的第一个待办事项！📝</li>
+                    <ul v-if="showEmptyTips" class="empty-tips">
+                        <li> 这一天还没有待办，添加第一个吧！📝</li>
                         <li>食用方法💡：</li>
                         <li>✔️ 所有提交操作支持Enter回车键提交</li>
                         <li>✔️ 拖拽Todo上下移动可排序(仅支持PC)</li>
@@ -181,16 +219,22 @@
                             @dragstart="dragstart(index)"
                             :data-delay="index * 150 * delayTime"
                             v-show="show"
-                            :draggable="!(editedTodo !== null && editedTodo.id === todo.id)">
+                            :draggable="intention !== 'removed' && !(editedTodo !== null && editedTodo.id === todo.id)">
                             <div class="todo-content" :class='{completed:todo.completed}' @dblclick="editdTodo(todo)">
-                                {{todo.title}}</div>
+                                <span v-if="intention === 'removed'" class="todo-date-chip">{{ shortDate(todo.date) }}</span>{{todo.title}}</div>
                             <!-- 标记完成 -->
-                            <div class="todo-btn btn-finish" v-if="!todo.completed" @click="markAsCompleted(todo)">
+                            <div class="todo-btn btn-finish" v-if="!todo.completed && intention !== 'removed'" @click="markAsCompleted(todo)">
                             </div>
                             <!-- 标为未完成 -->
-                            <div class="todo-btn btn-unfinish" v-if="todo.completed" @click="markAsUncompleted(todo)">
+                            <div class="todo-btn btn-unfinish" v-if="todo.completed && intention !== 'removed'" @click="markAsUncompleted(todo)">
                                 <img src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMTgiIHZpZXdCb3g9IjAgMCAyNCAxOCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTIuMzYzMTcgOS42NzUwNkMxLjU1OTM5IDkuNDc0NDkgMC43NDUyMDQgOS45NjM0OCAwLjU0NDYyOSAxMC43NjczQzAuMzQ0MDU0IDExLjU3MSAwLjgzMzA0NyAxMi4zODUyIDEuNjM2ODMgMTIuNTg1OEwyLjM2MzE3IDkuNjc1MDZaTTguMTU4NzMgMTZMNi43ODA0MSAxNi41OTE4QzcuMDMwOTggMTcuMTc1NCA3LjYyMTk1IDE3LjUzNzkgOC4yNTU3NSAxNy40OTY5QzguODg5NTQgMTcuNDU1OCA5LjQyODc3IDE3LjAyIDkuNjAxOTEgMTYuNDA4OUw4LjE1ODczIDE2Wk0yMi4zMjYxIDMuNDY0MTNDMjMuMTM0NyAzLjI4NDA2IDIzLjY0NDIgMi40ODI1NyAyMy40NjQxIDEuNjczOTVDMjMuMjg0MSAwLjg2NTMyOCAyMi40ODI2IDAuMzU1NzkxIDIxLjY3MzkgMC41MzU4NjZMMjIuMzI2MSAzLjQ2NDEzWk0xLjYzNjgzIDEyLjU4NThDMi4wMjc2NCAxMi42ODMzIDMuMTIyOTkgMTMuMTUxIDQuMjc3OCAxMy45NDI2QzUuNDM5ODggMTQuNzM5MyA2LjM4OTA2IDE1LjY4MDMgNi43ODA0MSAxNi41OTE4TDkuNTM3MDUgMTUuNDA4MkM4LjgxMDk0IDEzLjcxNzEgNy4zMDE1NyAxMi4zNzgzIDUuOTc0MDYgMTEuNDY4MkM0LjYzOTI3IDEwLjU1MzIgMy4yMTM5OSA5Ljg4NzM4IDIuMzYzMTcgOS42NzUwNkwxLjYzNjgzIDEyLjU4NThaTTkuNjAxOTEgMTYuNDA4OUMxMC4xMzU5IDE0LjUyNDQgMTEuNDk0OCAxMS42NTg1IDEzLjY3MjcgOS4wNjM5NUMxNS44NDQ1IDYuNDc2NzUgMTguNzQxNyA0LjI2MjM1IDIyLjMyNjEgMy40NjQxM0wyMS42NzM5IDAuNTM1ODY2QzE3LjI1ODMgMS41MTkyIDEzLjgyNzUgNC4yMTM0MiAxMS4zNzQ5IDcuMTM1MTRDOC45Mjg1MiAxMC4wNDk1IDcuMzY2NzQgMTMuMjkyOSA2LjcxNTU1IDE1LjU5MTFMOS42MDE5MSAxNi40MDg5WiIgZmlsbD0iIzMzMzIyRSIvPgo8L3N2Zz4K"
                                 alt="标为未完成" class="icon-finish" draggable="false">
+                            </div>
+                            <!-- 彻底删除（回收站） -->
+                            <div v-if="todo.removed" class="todo-btn btn-destroy" @click="destroyTodo(todo)" title="彻底删除，无法还原">
+                                <svg width="14" height="14" viewBox="0 0 14 14" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M3 3L11 11M11 3L3 11" stroke="#b23b2e" stroke-width="2.4" stroke-linecap="round"/>
+                                </svg>
                             </div>
                             <!-- 还原 -->
                             <div v-if="todo.removed" class="todo-btn btn-restore" @click="restoreTodo(todo)">
@@ -225,47 +269,49 @@
                 <div class="footer side-bar" >
                     <div class="side-shortcut" @click="shortCutAction()" :class="{fold: isShow}">
                         <div class="shortcut-switch">
-                           <span class="shortcut-title">{{shortCut}}</span>
+                           <span class="shortcut-title">{{shortCut}}<i class="shortcut-caret" :class="{up: isShow}">▾</i></span>
                            <span class="shortcut-name">快捷操作 </span>
                         </div>
 
                     </div>
                     <div class="todo-footer-box">
+                        <div class="side-group">查看</div>
                         <ul class="todo-func-list filter">
-                            <!-- <li v-if="todos.length || recycleBin.length">筛选：</li> -->
-                            <!-- <li v-if="hasRemovedTodo" ><input type="button" value="撤销" v-if="hasRemovedTodo" @click="restoreTodo()"></li> -->
-                            <li > <input class="btn-small action-showAll"
-                                    type="button" value="全部" :class="{selected: intention === 'all'}"
-                                    @click="intention ='all'"></li>
-                            <li v-if="completedTodosCount"><input class="btn-small action-progress" type="button"
-                                    value="进行中" v-if="leftTodosCount" :class="{selected: intention === 'ongoing'}"
-                                    @click="intention ='ongoing'"></li>
+                            <li><input class="btn-small action-showAll" type="button" value="全部事项"
+                                    :class="{selected: intention === 'all'}" @click="intention = 'all'"
+                                    title="显示所选日期的全部事项"></li>
+                            <li v-if="completedTodosCount"><input class="btn-small action-progress" type="button" value="只看未完成"
+                                    v-if="leftTodosCount" :class="{selected: intention === 'ongoing'}"
+                                    @click="intention = 'ongoing'" title="隐藏已完成"></li>
                             <li v-if="completedTodosCount">
-                                <input class="btn-small action-completed" type="button" value="已完成"
-                                    v-if="completedTodosCount" :class="{selected: intention === 'completed'}"
-                                    @click="intention='completed'">
+                                <input class="btn-small action-completed" type="button" value="只看已完成"
+                                    :class="{selected: intention === 'completed'}"
+                                    @click="intention = 'completed'" title="只看已完成">
                             </li>
                             <li v-if="recycleBin.length">
-                                <input class="btn-small action-deleted" type="button" v-if="recycleBin.length"
-                                    :class="{selected: intention === 'removed'}" value="回收站" @click="intention='removed'" />
+                                <input class="btn-small action-deleted" type="button"
+                                    :class="{selected: intention === 'removed'}" value="回收站" @click="intention = 'removed'"
+                                    title="已删除的事项，可随时还原" />
                             </li>
                         </ul>
+                        <div class="side-group">清理</div>
                         <ul class="todo-func-list batch">
-                            <!-- <li v-if="todos.length">批量操作：</li> -->
-                            <li v-if="leftTodosCount"> <input type="button" class="btn-small completed-all"
-                                    v-if="leftTodosCount" value="全部标为已完成" @click="markAllAsCompleted"> </li>
-                            <li v-if="completedTodosCount"> <input type="button" value="清除已完成"
-                                    class="btn-small completed-clear" v-if="completedTodosCount" @click="clearCompleted">
+                            <li v-if="completedTodosCount"><input type="button" value="移除已完成"
+                                    class="btn-small completed-clear" @click="clearCompleted"
+                                    title="把本日已完成的事项移入回收站">
                             </li>
-                            <li v-if="todos.length"><input type="button" class="btn-small clear-all" value="清除全部"
-                                    @click="clearAll"> </li>
+                            <li v-if="dayTodos.length"><input type="button" class="btn-small danger" value="清空本日"
+                                    @click="clearDay" title="把本日全部事项移入回收站"> </li>
+                            <li v-if="todos.length"><input type="button" class="btn-small danger" value="清空所有日期"
+                                    @click="clearAll" title="把所有日期的事项移入回收站"> </li>
                         </ul>
+                        <div class="side-group">数据</div>
                         <ul class="todo-func-list datasave">
-                          <li v-if="leftTodosCount">
-                              <input type="button" value="导出数据"  class="btn-small  action-download" id="download" onclick="handleClickDownload()"></input>
+                          <li v-if="todos.length">
+                              <input type="button" value="导出备份"  class="btn-small  action-download" id="download" onclick="handleClickDownload()" title="导出为 txt ，包含日期"></input>
                            </li>
                            <li>
-                             <input  value="导入(txt/json)" type="button" class="btn-small action-import" id="import" />
+                             <input  value="导入备份" type="button" class="btn-small action-import" id="import" title="支持 txt / json 文件，导入后追加到现有数据" />
                                 <!-- <input type="file" id="import-file" accept=".txt,.json" style="display:none"> -->
                           </li>
                         </ul>
@@ -342,13 +388,26 @@
     </div>
 
     <script>
+        // 日期工具
+        function padNum(n) { return n < 10 ? '0' + n : '' + n; }
+        function localDateKey(d) {
+            return d.getFullYear() + '-' + padNum(d.getMonth() + 1) + '-' + padNum(d.getDate());
+        }
+        function parseDateKey(key) {
+            var p = String(key || '').split('-');
+            return new Date(Number(p[0]), (Number(p[1]) || 1) - 1, Number(p[2]) || 1);
+        }
+
         // localStorage 存储数据
         var STORAGE_KEY = 'uiineed-todos';
         var todoStorage = {
             fetch: function () {
                 var todos = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+                var todayKey = localDateKey(new Date());
                 todos.forEach(function (todo, index) {
                     todo.id = index;
+                    // 兼容旧数据：没有日期的待办归到今天
+                    if (!todo.date) todo.date = todayKey;
                 });
                 todoStorage.uid = todos.length;
                 return todos
@@ -374,9 +433,13 @@
                     show: true,
                     delayTime: '1',
                     isShow: false,
-                    shortCut:'开✨',
+                    shortCut:'快捷操作',
                     popShow:true,
                     windowWidth: document.documentElement.clientWidth,
+                    selectedDate: localDateKey(new Date()),
+                    calendarOpen: localStorage.getItem('uiineed-cal-open') === '1',
+                    calendarYear: new Date().getFullYear(),
+                    calendarMonth: new Date().getMonth(),
                     slogan: this.getSlogan(),
                     isEditing: false,
                     originalSlogan: ""
@@ -426,9 +489,9 @@
                 shortCutAction: function(){
                     this.isShow = !this.isShow;
                     if(this.isShow){
-                        return this.shortCut = '关'
+                        return this.shortCut = '展开'
                     }else{
-                        return this.shortCut = '开✨'
+                        return this.shortCut = '快捷操作'
                     }
 
                 },
@@ -444,6 +507,7 @@
                     this.todos.unshift({
                         id: todoStorage.uid++,
                         title: this.newTodoTitle,
+                        date: this.selectedDate,
                         completed: false,
                         removed: false,
                     });
@@ -460,25 +524,35 @@
                     todo.completed = false
                 },
                 markAllAsCompleted: function () {
-                    confirm('确认一键勾选完成全部待办事项？').then((confirmed) => {
+                    confirm('确认一键勾选完成本日全部待办事项？').then((confirmed) => {
                         if (confirmed) {
-                            this.todos.map(function (todo) {
+                            this.dayTodos.map(function (todo) {
                                 if (!todo.completed) todo.completed = true;
                             })
                         }
                     }); 
                 },
                 removeTodo: function (todo) {
-                    let removedTodo = this.todos.splice(this.todos.indexOf(todo), 1)[0];
+                    var idx = this.todos.indexOf(todo);
+                    if (idx === -1) return;
+                    let removedTodo = this.todos.splice(idx, 1)[0];
                     removedTodo.removed = true;
                     this.recycleBin.unshift(removedTodo);
-                    let pos = this.todos.indexOf(todo);
                 },
                 restoreTodo: function (todo) {
+                    var pos = this.recycleBin.indexOf(todo);
+                    if (pos === -1) return;
                     todo.removed = false;
                     this.todos.unshift(todo);
-                    let pos = this.recycleBin.indexOf(todo);
                     this.recycleBin.splice(pos, 1);
+                },
+                destroyTodo: function (todo) {
+                    confirm('彻底删除这条待办？删除后无法还原。').then((confirmed) => {
+                        if (confirmed) {
+                            var pos = this.recycleBin.indexOf(todo);
+                            if (pos !== -1) this.recycleBin.splice(pos, 1);
+                        }
+                    });
                 },
                 editdTodo: function (todo) {
                     this.editedTodo = {
@@ -521,16 +595,27 @@
                     this.editedTodo = null
                 },
                 clearCompleted: function () {
-                    confirm('确认清除全部已完成的代办事项?').then((confirmed) => {
+                    confirm('确认清除本日已完成的代办事项?').then((confirmed) => {
                         if (confirmed) {
-                            this.completedTodos.map(todo => todo.removed = true);
-                            this.recycleBin.unshift(...this.completedTodos);
-                            this.todos = this.leftTodos;
+                            var completed = this.dayCompletedTodos.slice();
+                            completed.forEach(todo => todo.removed = true);
+                            this.recycleBin.unshift(...completed);
+                            this.todos = this.todos.filter(todo => completed.indexOf(todo) === -1);
+                        }
+                    });
+                },
+                clearDay: function () {
+                    confirm('确认清除本日全部待办事项?').then((confirmed) => {
+                        if (confirmed) {
+                            var dayItems = this.dayTodos.slice();
+                            dayItems.forEach(todo => todo.removed = true);
+                            this.recycleBin.unshift(...dayItems);
+                            this.todos = this.todos.filter(todo => dayItems.indexOf(todo) === -1);
                         }
                     });
                 },
                 clearAll: function () {
-                    confirm('确认清除全部待办事项?').then((confirmed) => {
+                    confirm('确认清除所有日期的待办事项?').then((confirmed) => {
                         if (confirmed) {
                             this.todos.map(todo => todo.removed = true);
                             this.recycleBin.unshift(...this.todos);
@@ -544,14 +629,18 @@
                 },
                 dragenter: function (e, index) {
                     e.preventDefault();
-                    // 避免源对象触发自身的dragenter事件
-                    if (this.dragIndex !== index) {
-                        const source = this.filteredTodos[this.dragIndex];
-                        this.filteredTodos.splice(this.dragIndex, 1);
-                        this.filteredTodos.splice(index, 0, source);
-                        // 排序变化后目标对象的索引变成源对象的索引
-                        this.dragIndex = index;
-                    }
+                    if (this.intention === 'removed') return;
+                    if (this.dragIndex === index) return;
+                    var source = this.filteredTodos[this.dragIndex];
+                    var target = this.filteredTodos[index];
+                    if (!source || !target) return;
+                    var from = this.todos.indexOf(source);
+                    var to = this.todos.indexOf(target);
+                    if (from === -1 || to === -1) return;
+                    this.todos.splice(from, 1);
+                    if (from < to) to--;
+                    this.todos.splice(to, 0, source);
+                    this.dragIndex = index;
                 },
                 dragover: function (e, index) {
                     e.preventDefault();
@@ -579,6 +668,47 @@
                 },
                 saveLanguage(lang) {
                     localStorage.setItem('uiineed-todos-lang', lang);
+                },
+                shortDate: function (key) {
+                    if (!key) return '';
+                    var d = parseDateKey(key);
+                    return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+                },
+                toggleCalendar: function () {
+                    this.calendarOpen = !this.calendarOpen;
+                    localStorage.setItem('uiineed-cal-open', this.calendarOpen ? '1' : '0');
+                    if (this.calendarOpen) {
+                        var d = parseDateKey(this.selectedDate);
+                        this.calendarYear = d.getFullYear();
+                        this.calendarMonth = d.getMonth();
+                    }
+                },
+                changeMonth: function (delta) {
+                    var m = this.calendarMonth + delta;
+                    var y = this.calendarYear;
+                    if (m < 0) { m = 11; y--; }
+                    if (m > 11) { m = 0; y++; }
+                    this.calendarMonth = m;
+                    this.calendarYear = y;
+                },
+                selectDate: function (key) {
+                    this.selectedDate = key;
+                    var d = parseDateKey(key);
+                    this.calendarYear = d.getFullYear();
+                    this.calendarMonth = d.getMonth();
+                    this.calendarOpen = false;
+                    if (this.intention === 'removed') this.intention = 'all';
+                },
+                stepDay: function (delta) {
+                    var d = parseDateKey(this.selectedDate);
+                    d.setDate(d.getDate() + delta);
+                    this.selectedDate = localDateKey(d);
+                    this.calendarYear = d.getFullYear();
+                    this.calendarMonth = d.getMonth();
+                    if (this.intention === 'removed') this.intention = 'all';
+                },
+                goToday: function () {
+                    this.selectDate(localDateKey(new Date()));
                 }
             },
             mounted() {
@@ -604,10 +734,90 @@
                 emptyChecked: function () {
                     return this.newTodoTitle.length === 0 && this.checkEmpty
                 },
-                leftTodos: function () {
+                dayTodos: function () {
+                    var key = this.selectedDate;
                     return this.todos.filter(function (todo) {
-                        return !todo.completed
+                        return todo.date === key;
                     })
+                },
+                dayLeftTodos: function () {
+                    return this.dayTodos.filter(function (todo) { return !todo.completed })
+                },
+                dayCompletedTodos: function () {
+                    return this.dayTodos.filter(function (todo) { return todo.completed })
+                },
+                todayKey: function () {
+                    return localDateKey(new Date());
+                },
+                selectedDateObj: function () {
+                    return parseDateKey(this.selectedDate);
+                },
+                selectedDateLabel: function () {
+                    var d = this.selectedDateObj;
+                    var prefix = d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear() + '年';
+                    return prefix + (d.getMonth() + 1) + '月' + d.getDate() + '日';
+                },
+                selectedWeek: function () {
+                    return '周' + ['日', '一', '二', '三', '四', '五', '六'][this.selectedDateObj.getDay()];
+                },
+                selectedRel: function () {
+                    var diff = Math.round((this.selectedDateObj - parseDateKey(this.todayKey)) / 86400000);
+                    if (diff === 0) return '今天';
+                    if (diff === 1) return '明天';
+                    if (diff === 2) return '后天';
+                    if (diff === -1) return '昨天';
+                    return '';
+                },
+                calendarTitle: function () {
+                    return this.calendarYear + '年' + (this.calendarMonth + 1) + '月';
+                },
+                dateCounts: function () {
+                    var map = {};
+                    this.todos.forEach(function (todo) {
+                        if (!todo.completed && todo.date) {
+                            map[todo.date] = (map[todo.date] || 0) + 1;
+                        }
+                    });
+                    return map;
+                },
+                calendarCells: function () {
+                    var y = this.calendarYear;
+                    var m = this.calendarMonth;
+                    var offset = (new Date(y, m, 1).getDay() + 6) % 7;
+                    var daysInMonth = new Date(y, m + 1, 0).getDate();
+                    var prevMonthDays = new Date(y, m, 0).getDate();
+                    var total = Math.ceil((offset + daysInMonth) / 7) * 7;
+                    var cells = [];
+                    var todayK = this.todayKey;
+                    for (var i = 0; i < total; i++) {
+                        var cy = y, cm = m, dayNum, inMonth = true;
+                        if (i < offset) {
+                            cy = m === 0 ? y - 1 : y;
+                            cm = m === 0 ? 11 : m - 1;
+                            dayNum = prevMonthDays - offset + 1 + i;
+                            inMonth = false;
+                        } else if (i >= offset + daysInMonth) {
+                            cy = m === 11 ? y + 1 : y;
+                            cm = m === 11 ? 0 : m + 1;
+                            dayNum = i - (offset + daysInMonth) + 1;
+                            inMonth = false;
+                        } else {
+                            dayNum = i - offset + 1;
+                        }
+                        var key = localDateKey(new Date(cy, cm, dayNum));
+                        cells.push({
+                            key: key,
+                            day: dayNum,
+                            inMonth: inMonth,
+                            isToday: key === todayK,
+                            isSelected: key === this.selectedDate,
+                            count: this.dateCounts[key] || 0
+                        });
+                    }
+                    return cells;
+                },
+                leftTodos: function () {
+                    return this.dayLeftTodos
                 },
                 leftTodosCount: function () {
                     return this.leftTodos.length
@@ -617,9 +827,7 @@
                     return !!this.removedTodo
                 },
                 completedTodos: function () {
-                    return this.todos.filter(function (todo) {
-                        return todo.completed
-                    })
+                    return this.dayCompletedTodos
                 },
                 completedTodosCount: function () {
                     return this.completedTodos.length
@@ -632,7 +840,7 @@
                     } else if (this.intention === 'removed') {
                         return this.recycleBin
                     } else {
-                        return this.todos
+                        return this.dayTodos
                     }
                 },
                 showEmptyTips() {
@@ -700,6 +908,7 @@
                             // 遍历importedData，更新每一项的id
                             importedData.forEach((item, index) => {
                                 item.id = nextIdIndex + index;
+                                if (!item.date) item.date = localDateKey(new Date());
                             });
                             // 将新导入的数据追加到现有数据中
                             var updatedTodos = currentTodos.concat(importedData);

@@ -14,6 +14,7 @@
         <link type="favicon" rel="shortcut icon" href="public/img/favicon.png"/>
         <link href="public/css/normalize.css" rel="stylesheet" media="screen">
         <link href="public/css/style.min.css" rel="stylesheet" media="screen">
+        <link href="public/css/date.css?v=20261203c" rel="stylesheet" media="screen">
         <script>
             // Automatically detect and switch language
             const browserLanguage = navigator.language || navigator.userLanguage;
@@ -132,7 +133,7 @@
                                 type="text"
                                 rows="3"
                                 class="add-content"
-                                placeholder="Add a to-do item..."
+                                :placeholder="selectedRel ? 'Add a to-do for ' + selectedRel.toLowerCase() + ' (' + selectedDateLabel + ')...' : 'Add a to-do for ' + selectedDateLabel + '...'"
                                 v-model="newTodoTitle"
                                 @keyup.enter="addTodo"
                                 :class='{empty:emptyChecked}'/>
@@ -148,13 +149,50 @@
                 <!-- todo list -->
                 <div class="container main">
                     <div class="todo-list-box">
+                        <div class="date-head">
+                            <div class="date-head-left" @click="toggleCalendar" title="Open the calendar to pick a date">
+                                <span class="date-head-title">📅 {{ selectedDateLabel }} {{ selectedWeek }}</span>
+                                <span class="date-rel" v-if="selectedRel" :class="{past: selectedRel === 'Yesterday'}">{{ selectedRel }}</span>
+                                <span class="date-count">{{ dayTodos.length }} item{{ dayTodos.length === 1 ? '' : 's' }} · {{ dayLeftTodos.length }} open</span>
+                                <span class="date-caret" :class="{open: calendarOpen}">▼</span>
+                            </div>
+                            <div class="date-nav">
+                                <button type="button" title="Previous day" @click="stepDay(-1)">‹</button>
+                                <button type="button" class="date-today" @click="goToday">Today</button>
+                                <button type="button" title="Next day" @click="stepDay(1)">›</button>
+                            </div>
+                        </div>
+                        <div class="cal-panel" v-if="calendarOpen">
+                            <div class="cal-inner">
+                                <div class="cal-head">
+                                    <button type="button" class="cal-nav" title="Previous month" @click="changeMonth(-1)">‹</button>
+                                    <div class="cal-title">{{ calendarTitle }}</div>
+                                    <button type="button" class="cal-nav" title="Next month" @click="changeMonth(1)">›</button>
+                                </div>
+                                <div class="cal-week">
+                                    <span v-for="(w, wi) in ['M','T','W','T','F','S','S']" :key="wi">{{ w }}</span>
+                                </div>
+                                <div class="cal-grid">
+                                    <div v-for="cell in calendarCells" :key="cell.key" class="cal-cell"
+                                        :class="{out: !cell.inMonth, today: cell.isToday, selected: cell.isSelected}"
+                                        @click="selectDate(cell.key)">
+                                        <span>{{ cell.day }}</span>
+                                        <i v-if="cell.count" class="cal-dot"></i>
+                                    </div>
+                                </div>
+                                <div class="cal-foot">
+                                    <button type="button" class="cal-today-btn" @click="goToday">Back to today</button>
+                                    <span class="cal-legend">• open items</span>
+                                </div>
+                            </div>
+                        </div>
                         <div class="bar-message">
                             <input
                                 type="button"
                                 class="btn btn-label btn-allFinish"
                                 value="Mark All Done"
                                 @click="markAllAsCompleted"
-                                v-if="todos.length || recycleBin.length"/>
+                                v-if="dayTodos.length"/>
                             <template>
                                 <div>
                                     <div v-if="!isEditing" @dblclick="editText" class="bar-message-text">
@@ -175,8 +213,8 @@
                             </template>
                         </div>
 
-                        <ul v-if="!todos.length && showEmptyTips" class="empty-tips">
-                            <li>Add Your First To-Do Item! 📝</li>
+                        <ul v-if="showEmptyTips" class="empty-tips">
+                            <li>No to-dos for this day yet — add one! 📝</li>
                             <li>Usage Tips 💡:</li>
                             <li>✔️ Press Enter to submit actions.</li>
                             <li>✔️ Drag to reorder your to-dos (PC only)</li>
@@ -207,24 +245,33 @@
                                 @dragstart="dragstart(index)"
                                 :data-delay="index * 150 * delayTime"
                                 v-show="show"
-                                :draggable="!(editedTodo !== null && editedTodo.id === todo.id)">
+                                :draggable="intention !== 'removed' && !(editedTodo !== null && editedTodo.id === todo.id)">
                                 <div
                                     class="todo-content"
                                     :class='{completed:todo.completed}'
                                     @dblclick="editdTodo(todo)">
-                                    {{todo.title}}</div>
+                                    <span v-if="intention === 'removed'" class="todo-date-chip">{{ shortDate(todo.date) }}</span>{{todo.title}}</div>
                                 <div
                                     class="todo-btn btn-finish"
-                                    v-if="!todo.completed"
+                                    v-if="!todo.completed && intention !== 'removed'"
                                     @click="markAsCompleted(todo)"></div>
                                 <div
                                     class="todo-btn btn-unfinish"
-                                    v-if="todo.completed"
+                                    v-if="todo.completed && intention !== 'removed'"
                                     @click="markAsUncompleted(todo)">
                                     <img
                                         src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMTgiIHZpZXdCb3g9IjAgMCAyNCAxOCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTIuMzYzMTcgOS42NzUwNkMxLjU1OTM5IDkuNDc0NDkgMC43NDUyMDQgOS45NjM0OCAwLjU0NDYyOSAxMC43NjczQzAuMzQ0MDU0IDExLjU3MSAwLjgzMzA0NyAxMi4zODUyIDEuNjM2ODMgMTIuNTg1OEwyLjM2MzE3IDkuNjc1MDZaTTguMTU4NzMgMTZMNi43ODA0MSAxNi41OTE4QzcuMDMwOTggMTcuMTc1NCA3LjYyMTk1IDE3LjUzNzkgOC4yNTU3NSAxNy40OTY5QzguODg5NTQgMTcuNDU1OCA5LjQyODc3IDE3LjAyIDkuNjAxOTEgMTYuNDA4OUw4LjE1ODczIDE2Wk0yMi4zMjYxIDMuNDY0MTNDMjMuMTM0NyAzLjI4NDA2IDIzLjY0NDIgMi40ODI1NyAyMy40NjQxIDEuNjczOTVDMjMuMjg0MSAwLjg2NTMyOCAyMi40ODI2IDAuMzU1NzkxIDIxLjY3MzkgMC41MzU4NjZMMjIuMzI2MSAzLjQ2NDEzWk0xLjYzNjgzIDEyLjU4NThDMi4wMjc2NCAxMi42ODMzIDMuMTIyOTkgMTMuMTUxIDQuMjc3OCAxMy45NDI2QzUuNDM5ODggMTQuNzM5MyA2LjM4OTA2IDE1LjY4MDMgNi43ODA0MSAxNi41OTE4TDkuNTM3MDUgMTUuNDA4MkM4LjgxMDk0IDEzLjcxNzEgNy4zMDE1NyAxMi4zNzgzIDUuOTc0MDYgMTEuNDY4MkM0LjYzOTI3IDEwLjU1MzIgMy4yMTM5OSA5Ljg4NzM4IDIuMzYzMTcgOS42NzUwNkwxLjYzNjgzIDEyLjU4NThaTTkuNjAxOTEgMTYuNDA4OUMxMC4xMzU5IDE0LjUyNDQgMTEuNDk0OCAxMS42NTg1IDEzLjY3MjcgOS4wNjM5NUMxNS44NDQ1IDYuNDc2NzUgMTguNzQxNyA0LjI2MjM1IDIyLjMyNjEgMy40NjQxM0wyMS42NzM5IDAuNTM1ODY2QzE3LjI1ODMgMS41MTkyIDEzLjgyNzUgNC4yMTM0MiAxMS4zNzQ5IDcuMTM1MTRDOC45Mjg1MiAxMC4wNDk1IDcuMzY2NzQgMTMuMjkyOSA2LjcxNTU1IDE1LjU5MTFMOS42MDE5MSAxNi40MDg5WiIgZmlsbD0iIzMzMzIyRSIvPgo8L3N2Zz4K"
                                         alt="Mark as Incomplete"
                                         class="icon-finish" draggable="false">
+                                </div>
+                                <div
+                                    v-if="todo.removed"
+                                    class="todo-btn btn-destroy"
+                                    @click="destroyTodo(todo)"
+                                    title="Delete permanently, cannot be undone">
+                                    <svg width="14" height="14" viewBox="0 0 14 14" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M3 3L11 11M11 3L3 11" stroke="#b23b2e" stroke-width="2.4" stroke-linecap="round"/>
+                                    </svg>
                                 </div>
                                 <div
                                     v-if="todo.removed"
@@ -260,7 +307,7 @@
                                     <div class="todo-btn btn-edit-submit" @click="editDone(todo)">
                                         <img
                                             src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTkiIGhlaWdodD0iMjAiIHZpZXdCb3g9IjAgMCAxOSAyMCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTE2LjUwODQgMTAuMzEwOUMxNy4yMzI0IDEwLjU4MjMgMTguMDM5NCAxMC4yMTU1IDE4LjMxMDkgOS40OTE1N0MxOC41ODIzIDguNzY3NiAxOC4yMTU1IDcuOTYwNjMgMTcuNDkxNiA3LjY4OTE0TDE2LjUwODQgMTAuMzEwOVpNOC45OTk5IDJMMTAuMTMyMSAxLjE3NjU1QzkuODU1OCAwLjc5NjYxOCA5LjQwNzM1IDAuNTgwNjA1IDguOTM4MDIgMC42MDEzNjhDOC40Njg3IDAuNjIyMTMgOC4wNDEwNyAwLjg3Njg5OSA3Ljc5OTM4IDEuMjc5NzRMOC45OTk5IDJaTTcuNjcxNzUgMTcuNTU3MkM3LjQyNzIyIDE4LjI5MDcgNy44MjM2MiAxOS4wODM2IDguNTU3MTMgMTkuMzI4MUM5LjI5MDY0IDE5LjU3MjcgMTAuMDgzNSAxOS4xNzYzIDEwLjMyOCAxOC40NDI4TDcuNjcxNzUgMTcuNTU3MlpNMS4wOTk2MyA3LjkyNzkzQzAuNTA3NTQxIDguNDI1MTkgMC40MzA2NjkgOS4zMDgyOCAwLjkyNzkzMSA5LjkwMDM3QzEuNDI1MTkgMTAuNDkyNSAyLjMwODI4IDEwLjU2OTMgMi45MDAzNyAxMC4wNzIxTDEuMDk5NjMgNy45Mjc5M1pNMTcuNDkxNiA3LjY4OTE0QzE1LjgwMjMgNy4wNTU2NSAxMy45ODQxIDUuNTAzNiAxMi41MDk5IDMuOTY3OTVDMTEuNzkzIDMuMjIxMjIgMTEuMTkzOSAyLjUxNzQgMTAuNzc0NCAyLjAwMDU2QzEwLjU2NTEgMS43NDI2OSAxMC40MDE3IDEuNTMyNzYgMTAuMjkxOSAxLjM4OTA4QzEwLjIzNyAxLjMxNzI3IDEwLjE5NTYgMS4yNjIxMSAxMC4xNjg2IDEuMjI1OUMxMC4xNTUxIDEuMjA3OCAxMC4xNDUzIDEuMTk0NDQgMTAuMTM5MSAxLjE4NjEyQzEwLjEzNjEgMS4xODE5NSAxMC4xMzQgMS4xNzkwNSAxMC4xMzI4IDEuMTc3NDRDMTAuMTMyMiAxLjE3NjY0IDEwLjEzMTggMS4xNzYxNiAxMC4xMzE3IDEuMTc2MDFDMTAuMTMxNyAxLjE3NTkzIDEwLjEzMTcgMS4xNzU5NCAxMC4xMzE3IDEuMTc2MDNDMTAuMTMxOCAxLjE3NjA3IDEwLjEzMTkgMS4xNzYyIDEwLjEzMTkgMS4xNzYyM0MxMC4xMzIgMS4xNzYzNyAxMC4xMzIxIDEuMTc2NTUgOC45OTk5IDJDNy44Njc2NyAyLjgyMzQ1IDcuODY3ODMgMi44MjM2NyA3Ljg2OCAyLjgyMzlDNy44NjgwOCAyLjgyNDAxIDcuODY4MjYgMi44MjQyNiA3Ljg2ODQyIDIuODI0NDdDNy44Njg3MiAyLjgyNDkgNy44NjkwOSAyLjgyNTQgNy44Njk1MyAyLjgyNTk5QzcuODcwMzkgMi44MjcxOCA3Ljg3MTUgMi44Mjg2OSA3Ljg3Mjg1IDIuODMwNTRDNy44NzU1NCAyLjgzNDIzIDcuODc5MjIgMi44MzkyNCA3Ljg4Mzg1IDIuODQ1NTNDNy44OTMxIDIuODU4MTEgNy45MDYxOSAyLjg3NTgyIDcuOTIyOTggMi44OTgzN0M3Ljk1NjU2IDIuOTQzNDUgOC4wMDQ5OSAzLjAwNzkyIDguMDY3MyAzLjA4OTQ0QzguMTkxODUgMy4yNTIzOSA4LjM3MjE3IDMuNDgzODcgOC42MDAzOCAzLjc2NTA2QzkuMDU1OTMgNC4zMjYzNSA5LjcwNjg1IDUuMDkxMjggMTAuNDkgNS45MDcwNUMxMi4wMTU4IDcuNDk2NCAxNC4xOTc3IDkuNDQ0MzUgMTYuNTA4NCAxMC4zMTA5TDE3LjQ5MTYgNy42ODkxNFpNNy42MTM5NyAyLjE5ODAxQzguMTA2NjkgNS42NDY2OSA4LjM0OTk3IDguODI5MjYgOC4zNDk5NyAxMS41QzguMzQ5OTcgMTQuMjAxNSA4LjEwMDE0IDE2LjI3MjIgNy42NzE3NSAxNy41NTcyTDEwLjMyOCAxOC40NDI4QzEwLjg5OTggMTYuNzI3OCAxMS4xNSAxNC4yOTg2IDExLjE1IDExLjVDMTEuMTUgOC42NzA3NiAxMC44OTMyIDUuMzUzMzEgMTAuMzg1OCAxLjgwMTk5TDcuNjEzOTcgMi4xOTgwMVpNMi45MDAzNyAxMC4wNzIxQzMuODgyMjggOS4yNDc0MiA1LjI5NjM2IDguMDkwMzMgNi42NDM3OSA2LjgzMDFDNy45NzY2NCA1LjU4MzUyIDkuMzQ1ODcgNC4xNDQ1OCAxMC4yMDA0IDIuNzIwMjZMNy43OTkzOCAxLjI3OTc0QzcuMTU0MDIgMi4zNTU0MiA2LjAyMzMxIDMuNTc2NjMgNC43MzExOCA0Ljc4NTEzQzMuNDUzNjQgNS45Nzk5OCAyLjExNzcyIDcuMDcyODkgMS4wOTk2MyA3LjkyNzkzTDIuOTAwMzcgMTAuMDcyMVoiIGZpbGw9IiMzMzMyMkUiLz4KPC9zdmc+Cg=="
-                                            alt="提交" draggable="false">
+                                            alt="Submit" draggable="false">
                                     </div>
                                 </div>
                             </li>
@@ -276,90 +323,93 @@
                     <div class="footer side-bar">
                         <div class="side-shortcut" @click="shortCutAction()" :class="{fold: isShow}">
                             <div class="shortcut-switch">
-                                <span class="shortcut-title">{{shortCut}}</span>
-                                <span class="shortcut-name">Quicks
+                                <span class="shortcut-title">{{shortCut}}<i class="shortcut-caret" :class="{up: isShow}">▾</i></span>
+                                <span class="shortcut-name">Actions
                                 </span>
                             </div>
 
                         </div>
                         <div class="todo-footer-box">
+                            <div class="side-group">View</div>
                             <ul class="todo-func-list filter">
-                                <!-- <li v-if="todos.length || recycleBin.length">Filter：</li> -->
-                                <!-- <li v-if="hasRemovedTodo" ><input type="button" value="Back"
-                                v-if="hasRemovedTodo" @click="restoreTodo()"></li> -->
-                                <li >
+                                <li>
                                     <input
                                         class="btn-small action-showAll"
                                         type="button"
-                                        value="All"
+                                        value="All items"
                                         :class="{selected: intention === 'all'}"
-                                        @click="intention ='all'"></li>
+                                        @click="intention ='all'"
+                                        title="Show every item of the selected day"></li>
                                 <li v-if="completedTodosCount"><input
                                     class="btn-small action-progress"
                                     type="button"
-                                    value="In Progress"
+                                    value="Open only"
                                     v-if="leftTodosCount"
                                     :class="{selected: intention === 'ongoing'}"
-                                    @click="intention ='ongoing'"></li>
+                                    @click="intention ='ongoing'"
+                                    title="Hide completed items"></li>
                                 <li v-if="completedTodosCount">
                                     <input
                                         class="btn-small action-completed"
                                         type="button"
-                                        value="Completed"
-                                        v-if="completedTodosCount"
+                                        value="Completed only"
                                         :class="{selected: intention === 'completed'}"
-                                        @click="intention='completed'">
+                                        @click="intention='completed'"
+                                        title="Show completed items only">
                                 </li>
                                 <li v-if="recycleBin.length">
                                     <input
                                         class="btn-small action-deleted"
                                         type="button"
-                                        v-if="recycleBin.length"
                                         :class="{selected: intention === 'removed'}"
                                         value="Trash"
-                                        @click="intention='removed'"/>
+                                        @click="intention='removed'"
+                                        title="Deleted items, restore them anytime"/>
                                 </li>
                             </ul>
+                            <div class="side-group">Cleanup</div>
                             <ul class="todo-func-list batch">
-                                <!-- <li v-if="todos.length"></li> -->
-                                <li v-if="leftTodosCount">
-                                    <input
-                                        type="button"
-                                        class="btn-small completed-all"
-                                        v-if="leftTodosCount"
-                                        value="Finish all"
-                                        @click="markAllAsCompleted">
-                                </li>
                                 <li v-if="completedTodosCount">
                                     <input
                                         type="button"
-                                        value="Clear Completed"
+                                        value="Remove completed"
                                         class="btn-small completed-clear"
-                                        v-if="completedTodosCount"
-                                        @click="clearCompleted">
+                                        @click="clearCompleted"
+                                        title="Move completed items of this day to Trash">
+                                </li>
+                                <li v-if="dayTodos.length"><input
+                                    type="button"
+                                    class="btn-small danger"
+                                    value="Clear this day"
+                                    @click="clearDay"
+                                    title="Move all items of this day to Trash">
                                 </li>
                                 <li v-if="todos.length"><input
                                     type="button"
-                                    class="btn-small clear-all"
-                                    value="Clear All"
-                                    @click="clearAll">
+                                    class="btn-small danger"
+                                    value="Clear all dates"
+                                    @click="clearAll"
+                                    title="Move items of every date to Trash">
                                 </li>
                             </ul>
+                            <div class="side-group">Data</div>
                             <ul class="todo-func-list datasave">
-                                <li v-if="leftTodosCount">
+                                <li v-if="todos.length">
                                     <input
                                         type="button"
-                                        value="Export data"
+                                        value="Export backup"
                                         class="btn-small  action-download"
                                         id="download"
-                                        onclick="handleClickDownload()"></input>
+                                        onclick="handleClickDownload()"
+                                        title="Export as txt, dates included"></input>
                                 </li>
                                 <li>
                                     <input
-                                        value="Import(txt/json)"
+                                        value="Import backup"
                                         type="button"
                                         class="btn-small action-import"
-                                        id="import"/>
+                                        id="import"
+                                        title="txt / json files, appended to existing data"/>
                                     <!-- <input type="file" id="import-file" accept=".txt,.json"
                                     style="display:none"> -->
                                 </li>
@@ -438,13 +488,26 @@
             </div>
         </div>
         <script>
+            // Date helpers
+            function padNum(n) { return n < 10 ? '0' + n : '' + n; }
+            function localDateKey(d) {
+                return d.getFullYear() + '-' + padNum(d.getMonth() + 1) + '-' + padNum(d.getDate());
+            }
+            function parseDateKey(key) {
+                var p = String(key || '').split('-');
+                return new Date(Number(p[0]), (Number(p[1]) || 1) - 1, Number(p[2]) || 1);
+            }
+
             // localStorage operations
             var STORAGE_KEY = 'uiineed-todos';
             var todoStorage = {
                 fetch: function() {
                     var todos = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+                    var todayKey = localDateKey(new Date());
                     todos.forEach(function(todo, index) {
                         todo.id = index;
+                        // Migrate old data: items without a date go to today
+                        if (!todo.date) todo.date = todayKey;
                     });
                     todoStorage.uid = todos.length;
                     return todos;
@@ -471,9 +534,13 @@
                         show: true,
                         delayTime: '1',
                         isShow: false,
-                        shortCut: 'OPEN✨',
+                        shortCut: 'Actions',
                         popShow: true,
                         windowWidth: document.documentElement.clientWidth,
+                        selectedDate: localDateKey(new Date()),
+                        calendarOpen: localStorage.getItem('uiineed-cal-open') === '1',
+                        calendarYear: new Date().getFullYear(),
+                        calendarMonth: new Date().getMonth(),
                         slogan: this.getSlogan(),
                         isEditing: false,
                         originalSlogan: ""
@@ -512,7 +579,7 @@
                     contorlScreen: function() {
                         if (this.windowWidth < 768) {
                             this.isShow = !this.isShow;
-                            return this.shortCut = 'Filter';
+                            return this.shortCut = 'Open';
                         }
                     },
                     togglePop: function() {
@@ -521,9 +588,9 @@
                     shortCutAction: function() {
                         this.isShow = !this.isShow;
                         if (this.isShow) {
-                            return this.shortCut = '＝';
+                            return this.shortCut = 'Open';
                         } else {
-                            return this.shortCut = 'OPEN✨';
+                            return this.shortCut = 'Actions';
                         }
                     },
                     shuffle: function() {
@@ -537,6 +604,7 @@
                         this.todos.unshift({
                             id: todoStorage.uid++,
                             title: this.newTodoTitle,
+                            date: this.selectedDate,
                             completed: false,
                             removed: false
                         });
@@ -551,9 +619,9 @@
                         todo.completed = false;
                     },
                     markAllAsCompleted: function() {
-                        confirm('Confirm to mark all as completed?').then((confirmed) => {
+                        confirm('Mark all items of this day as completed?').then((confirmed) => {
                             if (confirmed) {
-                                this.todos.map(function(todo) {
+                                this.dayTodos.map(function(todo) {
                                     if (!todo.completed) todo.completed = true;
                                 });
                             }
@@ -561,15 +629,26 @@
                     },
 
                     removeTodo: function(todo) {
-                        let removedTodo = this.todos.splice(this.todos.indexOf(todo), 1)[0];
+                        var idx = this.todos.indexOf(todo);
+                        if (idx === -1) return;
+                        let removedTodo = this.todos.splice(idx, 1)[0];
                         removedTodo.removed = true;
                         this.recycleBin.unshift(removedTodo);
                     },
                     restoreTodo: function(todo) {
+                        var pos = this.recycleBin.indexOf(todo);
+                        if (pos === -1) return;
                         todo.removed = false;
                         this.todos.unshift(todo);
-                        let pos = this.recycleBin.indexOf(todo);
                         this.recycleBin.splice(pos, 1);
+                    },
+                    destroyTodo: function(todo) {
+                        confirm('Delete this item permanently? This cannot be undone.').then((confirmed) => {
+                            if (confirmed) {
+                                var pos = this.recycleBin.indexOf(todo);
+                                if (pos !== -1) this.recycleBin.splice(pos, 1);
+                            }
+                        });
                     },
                     editdTodo: function(todo) {
                         this.editedTodo = {
@@ -607,16 +686,27 @@
                         this.editedTodo = null;
                     },
                     clearCompleted: function() {
-                        confirm('Confirm to clear all completed items?').then((confirmed) => {
+                        confirm('Remove completed items of this day?').then((confirmed) => {
                             if (confirmed) {
-                                this.completedTodos.map(todo => todo.removed = true);
-                                this.recycleBin.unshift(...this.completedTodos);
-                                this.todos = this.leftTodos;
+                                var completed = this.dayCompletedTodos.slice();
+                                completed.forEach(todo => todo.removed = true);
+                                this.recycleBin.unshift(...completed);
+                                this.todos = this.todos.filter(todo => completed.indexOf(todo) === -1);
+                            }
+                        });
+                    },
+                    clearDay: function() {
+                        confirm('Clear all items of this day?').then((confirmed) => {
+                            if (confirmed) {
+                                var dayItems = this.dayTodos.slice();
+                                dayItems.forEach(todo => todo.removed = true);
+                                this.recycleBin.unshift(...dayItems);
+                                this.todos = this.todos.filter(todo => dayItems.indexOf(todo) === -1);
                             }
                         });
                     },
                     clearAll: function() {
-                        confirm('Confirm to clear all todo items?').then((confirmed) => {
+                        confirm('Clear the items of every date?').then((confirmed) => {
                             if (confirmed) {
                                 this.todos.map(todo => todo.removed = true);
                                 this.recycleBin.unshift(...this.todos);
@@ -631,14 +721,18 @@
                     },
                     dragenter: function(e, index) {
                         e.preventDefault();
-                        // Avoid source object triggering its own dragenter event
-                        if (this.dragIndex !== index) {
-                            const source = this.filteredTodos[this.dragIndex];
-                            this.filteredTodos.splice(this.dragIndex, 1);
-                            this.filteredTodos.splice(index, 0, source);
-                            // After reordering, target index becomes source index
-                            this.dragIndex = index;
-                        }
+                        if (this.intention === 'removed') return;
+                        if (this.dragIndex === index) return;
+                        var source = this.filteredTodos[this.dragIndex];
+                        var target = this.filteredTodos[index];
+                        if (!source || !target) return;
+                        var from = this.todos.indexOf(source);
+                        var to = this.todos.indexOf(target);
+                        if (from === -1 || to === -1) return;
+                        this.todos.splice(from, 1);
+                        if (from < to) to--;
+                        this.todos.splice(to, 0, source);
+                        this.dragIndex = index;
                     },
                     dragover: function(e, index) {
                         e.preventDefault();
@@ -668,6 +762,47 @@
                     },
                     saveLanguage(lang) {
                         localStorage.setItem('uiineed-todos-lang', lang);
+                    },
+                    shortDate: function(key) {
+                        if (!key) return '';
+                        var d = parseDateKey(key);
+                        return ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()] + ' ' + d.getDate();
+                    },
+                    toggleCalendar: function() {
+                        this.calendarOpen = !this.calendarOpen;
+                        localStorage.setItem('uiineed-cal-open', this.calendarOpen ? '1' : '0');
+                        if (this.calendarOpen) {
+                            var d = parseDateKey(this.selectedDate);
+                            this.calendarYear = d.getFullYear();
+                            this.calendarMonth = d.getMonth();
+                        }
+                    },
+                    changeMonth: function(delta) {
+                        var m = this.calendarMonth + delta;
+                        var y = this.calendarYear;
+                        if (m < 0) { m = 11; y--; }
+                        if (m > 11) { m = 0; y++; }
+                        this.calendarMonth = m;
+                        this.calendarYear = y;
+                    },
+                    selectDate: function(key) {
+                        this.selectedDate = key;
+                        var d = parseDateKey(key);
+                        this.calendarYear = d.getFullYear();
+                        this.calendarMonth = d.getMonth();
+                        this.calendarOpen = false;
+                        if (this.intention === 'removed') this.intention = 'all';
+                    },
+                    stepDay: function(delta) {
+                        var d = parseDateKey(this.selectedDate);
+                        d.setDate(d.getDate() + delta);
+                        this.selectedDate = localDateKey(d);
+                        this.calendarYear = d.getFullYear();
+                        this.calendarMonth = d.getMonth();
+                        if (this.intention === 'removed') this.intention = 'all';
+                    },
+                    goToday: function() {
+                        this.selectDate(localDateKey(new Date()));
                     }
                 },
 
@@ -696,10 +831,92 @@
                     emptyChecked: function() {
                         return this.newTodoTitle.length === 0 && this.checkEmpty
                     },
-                    leftTodos: function() {
+                    dayTodos: function() {
+                        var key = this.selectedDate;
                         return this.todos.filter(function(todo) {
-                            return !todo.completed
+                            return todo.date === key;
                         })
+                    },
+                    dayLeftTodos: function() {
+                        return this.dayTodos.filter(function(todo) { return !todo.completed })
+                    },
+                    dayCompletedTodos: function() {
+                        return this.dayTodos.filter(function(todo) { return todo.completed })
+                    },
+                    todayKey: function() {
+                        return localDateKey(new Date());
+                    },
+                    selectedDateObj: function() {
+                        return parseDateKey(this.selectedDate);
+                    },
+                    selectedDateLabel: function() {
+                        var d = this.selectedDateObj;
+                        var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+                        var prefix = d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear() + ' ';
+                        return prefix + months[d.getMonth()] + ' ' + d.getDate();
+                    },
+                    selectedWeek: function() {
+                        return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][this.selectedDateObj.getDay()];
+                    },
+                    selectedRel: function() {
+                        var diff = Math.round((this.selectedDateObj - parseDateKey(this.todayKey)) / 86400000);
+                        if (diff === 0) return 'Today';
+                        if (diff === 1) return 'Tomorrow';
+                        if (diff === 2) return 'In 2 days';
+                        if (diff === -1) return 'Yesterday';
+                        return '';
+                    },
+                    calendarTitle: function() {
+                        var months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+                        return months[this.calendarMonth] + ' ' + this.calendarYear;
+                    },
+                    dateCounts: function() {
+                        var map = {};
+                        this.todos.forEach(function(todo) {
+                            if (!todo.completed && todo.date) {
+                                map[todo.date] = (map[todo.date] || 0) + 1;
+                            }
+                        });
+                        return map;
+                    },
+                    calendarCells: function() {
+                        var y = this.calendarYear;
+                        var m = this.calendarMonth;
+                        var offset = (new Date(y, m, 1).getDay() + 6) % 7;
+                        var daysInMonth = new Date(y, m + 1, 0).getDate();
+                        var prevMonthDays = new Date(y, m, 0).getDate();
+                        var total = Math.ceil((offset + daysInMonth) / 7) * 7;
+                        var cells = [];
+                        var todayK = this.todayKey;
+                        for (var i = 0; i < total; i++) {
+                            var cy = y, cm = m, dayNum, inMonth = true;
+                            if (i < offset) {
+                                cy = m === 0 ? y - 1 : y;
+                                cm = m === 0 ? 11 : m - 1;
+                                dayNum = prevMonthDays - offset + 1 + i;
+                                inMonth = false;
+                            } else if (i >= offset + daysInMonth) {
+                                cy = m === 11 ? y + 1 : y;
+                                cm = m === 11 ? 0 : m + 1;
+                                dayNum = i - (offset + daysInMonth) + 1;
+                                inMonth = false;
+                            } else {
+                                dayNum = i - offset + 1;
+                            }
+                            var key = localDateKey(new Date(cy, cm, dayNum));
+                            cells.push({
+                                key: key,
+                                day: dayNum,
+                                inMonth: inMonth,
+                                isToday: key === todayK,
+                                isSelected: key === this.selectedDate,
+                                count: this.dateCounts[key] || 0
+                            });
+                        }
+                        return cells;
+                    },
+                    leftTodos: function() {
+                        return this.dayLeftTodos
                     },
                     leftTodosCount: function() {
                         return this.leftTodos.length
@@ -708,9 +925,7 @@
                         return !!this.removedTodo
                     },
                     completedTodos: function() {
-                        return this.todos.filter(function(todo) {
-                            return todo.completed
-                        })
+                        return this.dayCompletedTodos
                     },
                     completedTodosCount: function() {
                         return this.completedTodos.length
@@ -723,7 +938,7 @@
                         } else if (this.intention === 'removed') {
                             return this.recycleBin
                         } else {
-                            return this.todos
+                            return this.dayTodos
                         }
                     },
                     showEmptyTips() {
@@ -784,6 +999,7 @@
                                 // Update ids for imported data
                                 importedData.forEach((item, index) => {
                                     item.id = nextIdIndex + index;
+                                    if (!item.date) item.date = localDateKey(new Date());
                                 });
                                 // Append imported data to existing data
                                 var updatedTodos = currentTodos.concat(importedData);

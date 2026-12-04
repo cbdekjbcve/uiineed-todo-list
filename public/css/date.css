@@ -1,0 +1,374 @@
+/* 日期视图样式：沿用原有 2px 描边 + 硬阴影，尺寸刻意压小 */
+
+.todo-list-box .date-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    background: #fff;
+    border-bottom: 2px solid var(--black, #33322E);
+}
+
+.date-head-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    cursor: pointer;
+    user-select: none;
+}
+
+.date-head-title {
+    font-size: 16px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.date-rel {
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 3px 8px;
+    border: 1.5px solid var(--black, #33322E);
+    border-radius: 999px;
+    background: var(--bg-completed, #D0F4F0);
+    white-space: nowrap;
+}
+
+.date-rel.past {
+    background: #ece7da;
+    color: #7d7768;
+}
+
+.date-count {
+    font-size: 12px;
+    color: #8a8478;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.date-caret {
+    font-size: 9px;
+    color: #8a8478;
+    transition: transform .25s ease;
+}
+
+.date-caret.open {
+    transform: rotate(180deg);
+}
+
+.date-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.date-nav button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    font-size: 15px;
+    line-height: 1;
+    color: var(--font-color, #33322E);
+    background: #fff;
+    border: 2px solid var(--black, #33322E);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all .2s ease;
+}
+
+.date-nav button:hover {
+    background: var(--bg-submit, #ffd6e9);
+}
+
+.date-nav .date-today {
+    width: auto;
+    padding: 0 10px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+/* 月历面板：默认收起，点击日期栏展开 */
+.cal-panel {
+    padding: 8px 10px 6px;
+    background: #fff;
+    border-bottom: 2px solid var(--black, #33322E);
+    display: flex;
+    justify-content: center;
+}
+
+.cal-inner {
+    width: 236px;
+    max-width: 100%;
+}
+
+.cal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+}
+
+.cal-title {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.cal-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    font-size: 12px;
+    line-height: 1;
+    color: var(--font-color, #33322E);
+    background: #fff;
+    border: 1.5px solid var(--black, #33322E);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background .2s ease;
+}
+
+.cal-nav:hover {
+    background: #f8d966;
+}
+
+.cal-week {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+    margin-bottom: 2px;
+}
+
+.cal-week span {
+    text-align: center;
+    font-size: 11px;
+    color: #9a9488;
+    padding: 2px 0;
+}
+
+.cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+}
+
+.cal-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    font-size: 12px;
+    color: var(--font-color, #33322E);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background .12s ease, box-shadow .12s ease;
+}
+
+.cal-cell:hover {
+    background: #ffe08a;
+    box-shadow: inset 0 0 0 1.5px var(--black, #33322E);
+}
+
+.cal-cell.out:hover {
+    background: #f5edd8;
+}
+
+.cal-cell.selected:hover {
+    background: var(--bg-submit, #ffd6e9);
+    box-shadow: inset 0 0 0 1.5px var(--black, #33322E);
+}
+
+.cal-cell.out {
+    color: #cbc5b7;
+}
+
+.cal-cell.today {
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1.5px var(--deleted, #F6A89E);
+}
+
+.cal-cell.selected {
+    font-weight: 700;
+    background: var(--bg-submit, #ffd6e9);
+    box-shadow: inset 0 0 0 1.5px var(--black, #33322E);
+}
+
+.cal-dot {
+    position: absolute;
+    left: 50%;
+    bottom: 2px;
+    width: 4px;
+    height: 4px;
+    margin-left: -2px;
+    border-radius: 50%;
+    background: var(--black, #33322E);
+    opacity: .45;
+}
+
+.cal-cell.selected .cal-dot {
+    opacity: .85;
+}
+
+.cal-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 4px;
+}
+
+.cal-today-btn {
+    font-size: 11px;
+    line-height: 1;
+    padding: 4px 8px;
+    color: var(--font-color, #33322E);
+    background: #fff;
+    border: 1.5px solid var(--black, #33322E);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background .2s ease;
+}
+
+.cal-today-btn:hover {
+    background: var(--bg-completed, #D0F4F0);
+}
+
+.cal-legend {
+    font-size: 11px;
+    color: #9a9488;
+}
+
+/* 侧栏：给功能分组，降低误触 */
+.side-group {
+    width: 100%;
+    padding: 9px 12px 6px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-align: left;
+    color: #7a7364;
+    background: #fbf7ec;
+    border-top: 1px solid rgba(51, 50, 46, 0.35);
+}
+
+.side-group + .todo-func-list li:first-child input {
+    border-top: 0;
+}
+
+.shortcut-caret {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 9px;
+    color: #6b6558;
+    transition: transform .25s ease;
+}
+
+.shortcut-caret.up {
+    transform: rotate(180deg);
+}
+
+.fold .shortcut-caret {
+    display: none;
+}
+
+.todo-func-list li input.danger {
+    color: #b23b2e;
+    background: #fff0ee;
+}
+
+.todo-func-list li input.danger:hover {
+    background: #ffd9d3;
+}
+
+/* 回收站：单条彻底删除按钮，在还原按钮左侧 */
+.todo-list-box .btn-destroy {
+    right: 50px;
+    top: 16px;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+    border-radius: var(--border-radius, 8px);
+}
+
+.todo-list-box .btn-destroy:hover {
+    background: #ffd9d3;
+}
+
+.todo-list-box .btn-destroy svg {
+    display: block;
+}
+
+/* 空状态提示改为正常流式排布，避免与日期栏/月历重叠 */
+.todo-list-box .empty-tips {
+    position: static;
+    top: auto;
+    left: auto;
+    margin: 24px auto;
+}
+
+/* 空状态时列表不需要占满整屏 */
+.todo-list-box .empty-tips + .todo-list {
+    min-height: 120px;
+}
+
+/* 回收站里的日期标记 */
+.todo-date-chip {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.4;
+    padding: 0 6px;
+    margin-right: 8px;
+    vertical-align: 1px;
+    color: #6b6558;
+    background: #f1ecdf;
+    border: 1px solid var(--black, #33322E);
+    border-radius: 4px;
+}
+
+@media only screen and (max-width: 768px) {
+    .todo-list-box .date-head {
+        padding: 8px 12px;
+        gap: 8px;
+    }
+
+    .date-head-title {
+        font-size: 15px;
+    }
+
+    .date-count {
+        display: none;
+    }
+
+    .date-nav button {
+        width: 24px;
+        height: 24px;
+        font-size: 14px;
+    }
+
+    .cal-panel {
+        padding: 8px 10px 6px;
+    }
+
+    .cal-inner {
+        width: 100%;
+        max-width: 300px;
+    }
+
+    .cal-cell {
+        height: 28px;
+        font-size: 13px;
+    }
+}
