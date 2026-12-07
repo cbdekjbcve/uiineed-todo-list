@@ -1760,3 +1760,51 @@ span.shortcut-name {
 .custom-alert-btn.cancel {
   background: var(--deleted);
 }
+/* ===== 拖动排序 & 多行编辑（2026-12 补充） ===== */
+.drag-line {
+    position: absolute;
+    height: 0;
+    border-top: 2px dashed rgba(51, 50, 46, 0.45);
+    pointer-events: none;
+    z-index: 5;
+}
+
+.todo-item.dragging {
+    opacity: .45;
+    transition: none;
+}
+
+body.is-dragging,
+body.is-dragging * {
+    cursor: grabbing !important;
+}
+
+body.is-dragging .todo-item,
+body.is-dragging .todo-content {
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.todo-list li {
+    -webkit-touch-callout: none;
+}
+
+/* 编辑后保留换行 */
+.todo-content {
+    white-space: pre-line;
+}
+
+/* 可换行的编辑框 */
+.edit-todo {
+    display: block;
+    width: 100%;
+    min-height: 60px;
+    background: transparent;
+    border: 0;
+    resize: none;
+    overflow: hidden;
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+    line-height: 1.5;
+}

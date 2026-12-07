@@ -11,7 +11,7 @@
     <meta name="description" content="一款优秀的设计简洁的online todolist 网页版本应用,极简的待办事项,Todo清单,无需注册,无需登录, 不用账号,数据安全, 存储在H5浏览器本地缓存, 提供工作和生活辅助! 在线Todo清单,免登录,做最好的 online todo list 清单应用." />
     <link type="favicon" rel="shortcut icon" href="public/img/favicon.png" />
     <link href="public/css/normalize.css" rel="stylesheet" media="screen">
-    <link href="public/css/style.min.css" rel="stylesheet" media="screen">
+    <link href="public/css/style.min.css?v=20261207b" rel="stylesheet" media="screen">
     <link href="public/css/date.css?v=20261203c" rel="stylesheet" media="screen">
     <script>
         // 自动判断语言并切换
@@ -202,8 +202,8 @@
                         <li> 这一天还没有待办，添加第一个吧！📝</li>
                         <li>食用方法💡：</li>
                         <li>✔️ 所有提交操作支持Enter回车键提交</li>
-                        <li>✔️ 拖拽Todo上下移动可排序(仅支持PC)</li>
-                        <li>✔️ 双击上面的标语和 Todo 可进行编辑</li>
+                        <li>✔️ 拖拽 Todo 上下移动可排序，手机长按后拖动同样有效</li>
+                        <li>✔️ 双击上面的标语和 Todo 可进行编辑，编辑时 Shift+Enter 换行（手机直接回车）</li>
                         <li>✔️ 右侧的小窗口是快捷操作哦</li>
                         <li>🔒 所有的Todo数据存储在浏览器本地</li>
                         <li>📝 支持下载和导入，导入追加到当前序列</li>
@@ -215,12 +215,14 @@
                     appear>
 
                         <li v-for='(todo, index) in filteredTodos' :key='todo.id' class='todo-item'
-                            @dragenter="dragenter($event, index)" @dragover="dragover($event, index)"
-                            @dragstart="dragstart(index)"
+                            :class="{dragging: dragActive && dragIndex === index}"
+                            @mousedown="onItemMouseDown($event, index)"
+                            @touchstart="onItemTouchStart($event, index)"
+                            @touchmove="onItemTouchMove($event)"
+                            @touchend="onItemTouchEnd" @touchcancel="onItemTouchEnd"
                             :data-delay="index * 150 * delayTime"
-                            v-show="show"
-                            :draggable="intention !== 'removed' && !(editedTodo !== null && editedTodo.id === todo.id)">
-                            <div class="todo-content" :class='{completed:todo.completed}' @dblclick="editdTodo(todo)">
+                            v-show="show">
+                            <div class="todo-content" v-if="editedTodo === null || editedTodo.id !== todo.id" :class='{completed:todo.completed}' @dblclick="editdTodo(todo)">
                                 <span v-if="intention === 'removed'" class="todo-date-chip">{{ shortDate(todo.date) }}</span>{{todo.title}}</div>
                             <!-- 标记完成 -->
                             <div class="todo-btn btn-finish" v-if="!todo.completed && intention !== 'removed'" @click="markAsCompleted(todo)">
@@ -248,9 +250,11 @@
                             </div>
                             <!-- 编辑 -->
                             <div class="edit-todo-wrapper" v-if="editedTodo !== null && editedTodo.id === todo.id">
-                                <input type="text" class="edit-todo" value="编辑 Todo..."
+                                <textarea class="edit-todo" rows="1" value="编辑 Todo..."
                                     v-if="editedTodo !== null && editedTodo.id === todo.id" v-model="todo.title"
-                                    v-focus="true" @keyup.enter="editDone(todo)" @keyup.esc="cancelEdit(todo)" @dragstart.stop.prevent @mousedown.stop />
+                                    v-focus="true" @input="autoGrowEdit"
+                                    @keydown.enter.exact="onEditEnter($event, todo)" @keyup.esc="cancelEdit(todo)"
+                                    @blur="onEditBlur(todo)" @mousedown.stop @touchstart.stop></textarea>
                                 <div class="todo-btn btn-edit-submit"
                                     @click="editDone(todo)" >
                                     <img src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTkiIGhlaWdodD0iMjAiIHZpZXdCb3g9IjAgMCAxOSAyMCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTE2LjUwODQgMTAuMzEwOUMxNy4yMzI0IDEwLjU4MjMgMTguMDM5NCAxMC4yMTU1IDE4LjMxMDkgOS40OTE1N0MxOC41ODIzIDguNzY3NiAxOC4yMTU1IDcuOTYwNjMgMTcuNDkxNiA3LjY4OTE0TDE2LjUwODQgMTAuMzEwOVpNOC45OTk5IDJMMTAuMTMyMSAxLjE3NjU1QzkuODU1OCAwLjc5NjYxOCA5LjQwNzM1IDAuNTgwNjA1IDguOTM4MDIgMC42MDEzNjhDOC40Njg3IDAuNjIyMTMgOC4wNDEwNyAwLjg3Njg5OSA3Ljc5OTM4IDEuMjc5NzRMOC45OTk5IDJaTTcuNjcxNzUgMTcuNTU3MkM3LjQyNzIyIDE4LjI5MDcgNy44MjM2MiAxOS4wODM2IDguNTU3MTMgMTkuMzI4MUM5LjI5MDY0IDE5LjU3MjcgMTAuMDgzNSAxOS4xNzYzIDEwLjMyOCAxOC40NDI4TDcuNjcxNzUgMTcuNTU3MlpNMS4wOTk2MyA3LjkyNzkzQzAuNTA3NTQxIDguNDI1MTkgMC40MzA2NjkgOS4zMDgyOCAwLjkyNzkzMSA5LjkwMDM3QzEuNDI1MTkgMTAuNDkyNSAyLjMwODI4IDEwLjU2OTMgMi45MDAzNyAxMC4wNzIxTDEuMDk5NjMgNy45Mjc5M1pNMTcuNDkxNiA3LjY4OTE0QzE1LjgwMjMgNy4wNTU2NSAxMy45ODQxIDUuNTAzNiAxMi41MDk5IDMuOTY3OTVDMTEuNzkzIDMuMjIxMjIgMTEuMTkzOSAyLjUxNzQgMTAuNzc0NCAyLjAwMDU2QzEwLjU2NTEgMS43NDI2OSAxMC40MDE3IDEuNTMyNzYgMTAuMjkxOSAxLjM4OTA4QzEwLjIzNyAxLjMxNzI3IDEwLjE5NTYgMS4yNjIxMSAxMC4xNjg2IDEuMjI1OUMxMC4xNTUxIDEuMjA3OCAxMC4xNDUzIDEuMTk0NDQgMTAuMTM5MSAxLjE4NjEyQzEwLjEzNjEgMS4xODE5NSAxMC4xMzQgMS4xNzkwNSAxMC4xMzI4IDEuMTc3NDRDMTAuMTMyMiAxLjE3NjY0IDEwLjEzMTggMS4xNzYxNiAxMC4xMzE3IDEuMTc2MDFDMTAuMTMxNyAxLjE3NTkzIDEwLjEzMTcgMS4xNzU5NCAxMC4xMzE3IDEuMTc2MDNDMTAuMTMxOCAxLjE3NjA3IDEwLjEzMTkgMS4xNzYyIDEwLjEzMTkgMS4xNzYyM0MxMC4xMzIgMS4xNzYzNyAxMC4xMzIxIDEuMTc2NTUgOC45OTk5IDJDNy44Njc2NyAyLjgyMzQ1IDcuODY3ODMgMi44MjM2NyA3Ljg2OCAyLjgyMzlDNy44NjgwOCAyLjgyNDAxIDcuODY4MjYgMi44MjQyNiA3Ljg2ODQyIDIuODI0NDdDNy44Njg3MiAyLjgyNDkgNy44NjkwOSAyLjgyNTQgNy44Njk1MyAyLjgyNTk5QzcuODcwMzkgMi44MjcxOCA3Ljg3MTUgMi44Mjg2OSA3Ljg3Mjg1IDIuODMwNTRDNy44NzU1NCAyLjgzNDIzIDcuODc5MjIgMi44MzkyNCA3Ljg4Mzg1IDIuODQ1NTNDNy44OTMxIDIuODU4MTEgNy45MDYxOSAyLjg3NTgyIDcuOTIyOTggMi44OTgzN0M3Ljk1NjU2IDIuOTQzNDUgOC4wMDQ5OSAzLjAwNzkyIDguMDY3MyAzLjA4OTQ0QzguMTkxODUgMy4yNTIzOSA4LjM3MjE3IDMuNDgzODcgOC42MDAzOCAzLjc2NTA2QzkuMDU1OTMgNC4zMjYzNSA5LjcwNjg1IDUuMDkxMjggMTAuNDkgNS45MDcwNUMxMi4wMTU4IDcuNDk2NCAxNC4xOTc3IDkuNDQ0MzUgMTYuNTA4NCAxMC4zMTA5TDE3LjQ5MTYgNy42ODkxNFpNNy42MTM5NyAyLjE5ODAxQzguMTA2NjkgNS42NDY2OSA4LjM0OTk3IDguODI5MjYgOC4zNDk5NyAxMS41QzguMzQ5OTcgMTQuMjAxNSA4LjEwMDE0IDE2LjI3MjIgNy42NzE3NSAxNy41NTcyTDEwLjMyOCAxOC40NDI4QzEwLjg5OTggMTYuNzI3OCAxMS4xNSAxNC4yOTg2IDExLjE1IDExLjVDMTEuMTUgOC42NzA3NiAxMC44OTMyIDUuMzUzMzEgMTAuMzg1OCAxLjgwMTk5TDcuNjEzOTcgMi4xOTgwMVpNMi45MDAzNyAxMC4wNzIxQzMuODgyMjggOS4yNDc0MiA1LjI5NjM2IDguMDkwMzMgNi42NDM3OSA2LjgzMDFDNy45NzY2NCA1LjU4MzUyIDkuMzQ1ODcgNC4xNDQ1OCAxMC4yMDA0IDIuNzIwMjZMNy43OTkzOCAxLjI3OTc0QzcuMTU0MDIgMi4zNTU0MiA2LjAyMzMxIDMuNTc2NjMgNC43MzExOCA0Ljc4NTEzQzMuNDUzNjQgNS45Nzk5OCAyLjExNzcyIDcuMDcyODkgMS4wOTk2MyA3LjkyNzkzTDIuOTAwMzcgMTAuMDcyMVoiIGZpbGw9IiMzMzMyMkUiLz4KPC9zdmc+Cg==" alt="提交" draggable="false">
@@ -258,6 +262,7 @@
                             </div>
                         </li>
                     </transition-group>
+                    <div v-if="dragActive" class="drag-line" :style="dragLineStyle"></div>
                     <div class="bar-message bar-bottom">
                         <div class="bar-message-text">
                             <span v-if="leftTodosCount">剩余 {{leftTodosCount}} 项未完成</span>
@@ -391,8 +396,18 @@
                     intention: 'all', //默认为 all
                     checkEmpty: false,
                     recycleBin: [],
-                    dragIndex: '',
-                    enterIndex: '',
+                    dragIndex: -1,
+                    dragType: '',
+                    dragActive: false,
+                    dragDropIndex: -1,
+                    dragStartX: 0,
+                    dragStartY: 0,
+                    dragLineTop: 0,
+                    dragLineLeft: 0,
+                    dragLineWidth: 0,
+                    dragClientY: 0,
+                    dragScrollRAF: null,
+                    dragTimer: null,
                     show: true,
                     delayTime: '1',
                     isShow: false,
@@ -548,10 +563,49 @@
                     // this.newTodoTitle = this.newTodoTitle + '\n';
                 },
                 editDone: function (todo) {
-                    if (todo.title === '') {
-                        this.removeTodo(todo)
+                    if (todo.title.trim() === '') {
+                        this.removeTodo(todo);
+                        this.editedTodo = null;
+                        return;
                     }
+                    // 去掉结尾多余的空行/空格
+                    todo.title = todo.title.replace(/\s+$/, '');
                     this.editedTodo = null;
+                },
+                onEditEnter: function (e, todo) {
+                    if (e.isComposing || e.keyCode === 229) return;
+                    e.preventDefault();
+                    // 触屏设备没有 Shift，回车直接换行；保存靠右侧的确认按钮或失焦
+                    if (this.isCoarsePointer()) {
+                        this.insertLineBreak(e.target);
+                        return;
+                    }
+                    this.editDone(todo);
+                },
+                isCoarsePointer: function () {
+                    return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+                },
+                insertLineBreak: function (el) {
+                    if (!el) return;
+                    var start = el.selectionStart;
+                    var end = el.selectionEnd;
+                    if (typeof start !== 'number') {
+                        el.value = el.value + '\n';
+                    } else {
+                        el.value = el.value.slice(0, start) + '\n' + el.value.slice(end);
+                        el.selectionStart = el.selectionEnd = start + 1;
+                    }
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                },
+                onEditBlur: function (todo) {
+                    if (!this.isCoarsePointer()) return;
+                    if (this.editedTodo !== null && this.editedTodo.id === todo.id) this.editDone(todo);
+                },
+                autoGrowEdit: function (e) {
+                    var el = e.target;
+                    if (!el) return;
+                    el.style.height = '0px';
+                    el.style.height = el.scrollHeight + 'px';
                 },
                 cancelEdit: function (todo) {
                     todo.title = this.editedTodo.title;
@@ -586,27 +640,163 @@
                         }
                     });
                 },
-                //拖拽 ------------------
-                dragstart: function (index) {
-                    this.dragIndex = index;
+                //拖动排序：鼠标与触屏共用一套逻辑
+                onItemMouseDown: function (e, index) {
+                    if (e.button !== 0) return;
+                    this.prepareDrag(e, index, 'mouse');
                 },
-                dragenter: function (e, index) {
-                    e.preventDefault();
+                onItemTouchStart: function (e, index) {
+                    if (e.touches.length !== 1) { this.cancelDrag(); return; }
+                    this.prepareDrag(e, index, 'touch');
+                },
+                prepareDrag: function (e, index, type) {
                     if (this.intention === 'removed') return;
-                    if (this.dragIndex === index) return;
-                    var source = this.filteredTodos[this.dragIndex];
-                    var target = this.filteredTodos[index];
-                    if (!source || !target) return;
-                    var from = this.todos.indexOf(source);
-                    var to = this.todos.indexOf(target);
-                    if (from === -1 || to === -1) return;
-                    this.todos.splice(from, 1);
-                    if (from < to) to--;
-                    this.todos.splice(to, 0, source);
+                    var todo = this.filteredTodos[index];
+                    if (!todo) return;
+                    if (this.editedTodo !== null && this.editedTodo.id === todo.id) return;
+                    var target = e.target;
+                    if (target && target.closest && target.closest('.todo-btn, .edit-todo-wrapper, input, textarea, a, button')) return;
+                    this.cancelDragTimer();
                     this.dragIndex = index;
+                    this.dragType = type;
+                    this.dragActive = false;
+                    this.dragStartY = type === 'touch' ? e.touches[0].clientY : e.clientY;
+                    this.dragStartX = type === 'touch' ? e.touches[0].clientX : e.clientX;
+                    if (type === 'touch') {
+                        var that = this;
+                        // 长按 250ms 才进入拖动，避免与上下滚动抢手势
+                        this.dragTimer = setTimeout(function () { that.startDrag(); }, 250);
+                    }
                 },
-                dragover: function (e, index) {
+                startDrag: function () {
+                    if (this.dragIndex < 0) return;
+                    this.cancelDragTimer();
+                    this.dragActive = true;
+                    document.body.classList.add('is-dragging');
+                    var sel = window.getSelection && window.getSelection();
+                    if (sel && sel.removeAllRanges) sel.removeAllRanges();
+                    this.dragClientY = this.dragStartY;
+                    this.updateDropLine(this.dragClientY);
+                    var that = this;
+                    var step = function () {
+                        if (!that.dragActive) { that.dragScrollRAF = null; return; }
+                        that.autoScrollStep();
+                        that.updateDropLine(that.dragClientY);
+                        that.dragScrollRAF = requestAnimationFrame(step);
+                    };
+                    this.dragScrollRAF = requestAnimationFrame(step);
+                },
+                autoScrollStep: function () {
+                    var y = this.dragClientY;
+                    var vh = window.innerHeight;
+                    var margin = 80;
+                    if (y > vh - margin) {
+                        window.scrollBy(0, Math.min(18, 4 + (y - (vh - margin)) * 0.35));
+                    } else if (y < margin) {
+                        window.scrollBy(0, -Math.min(18, 4 + (margin - y) * 0.35));
+                    }
+                },
+                stopDragLoop: function () {
+                    if (this.dragScrollRAF) { cancelAnimationFrame(this.dragScrollRAF); this.dragScrollRAF = null; }
+                },
+                onDocMouseMove: function (e) {
+                    if (this.dragIndex < 0 || this.dragType !== 'mouse') return;
+                    if (!this.dragActive) {
+                        if (Math.abs(e.clientY - this.dragStartY) < 4 && Math.abs(e.clientX - this.dragStartX) < 4) return;
+                        this.startDrag();
+                    }
                     e.preventDefault();
+                    this.dragClientY = e.clientY;
+                    this.updateDropLine(e.clientY);
+                },
+                onDocMouseUp: function () {
+                    if (this.dragType === 'mouse') this.endDrag();
+                },
+                onItemTouchMove: function (e) {
+                    if (this.dragIndex < 0 || this.dragType !== 'touch') return;
+                    var t = e.touches[0];
+                    if (!t) return;
+                    if (!this.dragActive) {
+                        // 长按未成立前手指已经移动，视为滚动并取消
+                        if (Math.abs(t.clientY - this.dragStartY) > 8 || Math.abs(t.clientX - this.dragStartX) > 8) {
+                            this.cancelDrag();
+                        }
+                        return;
+                    }
+                    if (e.cancelable) e.preventDefault();
+                    this.dragClientY = t.clientY;
+                    this.updateDropLine(t.clientY);
+                },
+                onItemTouchEnd: function () {
+                    if (this.dragType === 'touch') this.endDrag();
+                },
+                updateDropLine: function (clientY) {
+                    var box = this.$el.querySelector('.todo-list-box');
+                    var list = this.$el.querySelector('.todo-list');
+                    if (!box || !list) return;
+                    var items = list.querySelectorAll('.todo-item');
+                    if (!items.length) return;
+                    var boxRect = box.getBoundingClientRect();
+                    var drop = items.length;
+                    var lineY = items[items.length - 1].getBoundingClientRect().bottom + 8;
+                    for (var i = 0; i < items.length; i++) {
+                        var rect = items[i].getBoundingClientRect();
+                        if (clientY < rect.top + rect.height / 2) {
+                            drop = i;
+                            lineY = rect.top - 8;
+                            break;
+                        }
+                    }
+                    var firstRect = items[0].getBoundingClientRect();
+                    this.dragDropIndex = drop;
+                    this.dragLineTop = lineY - boxRect.top;
+                    this.dragLineLeft = firstRect.left - boxRect.left + 12;
+                    this.dragLineWidth = firstRect.width - 24;
+                },
+                endDrag: function () {
+                    this.cancelDragTimer();
+                    this.stopDragLoop();
+                    var moved = this.dragActive;
+                    var from = this.dragIndex;
+                    var to = this.dragDropIndex;
+                    this.dragActive = false;
+                    this.dragIndex = -1;
+                    this.dragType = '';
+                    this.dragDropIndex = -1;
+                    document.body.classList.remove('is-dragging');
+                    if (moved && to >= 0 && to !== from && to !== from + 1) this.moveTodoTo(from, to);
+                },
+                cancelDrag: function () {
+                    this.cancelDragTimer();
+                    this.stopDragLoop();
+                    this.dragActive = false;
+                    this.dragIndex = -1;
+                    this.dragType = '';
+                    this.dragDropIndex = -1;
+                    document.body.classList.remove('is-dragging');
+                },
+                cancelDragTimer: function () {
+                    if (this.dragTimer) { clearTimeout(this.dragTimer); this.dragTimer = null; }
+                },
+                moveTodoTo: function (from, to) {
+                    var filtered = this.filteredTodos.slice();
+                    var source = filtered[from];
+                    if (!source) return;
+                    var srcIdx = this.todos.indexOf(source);
+                    if (srcIdx === -1) return;
+                    var target = to < filtered.length ? filtered[to] : null;
+                    if (target === source) return;
+                    this.todos.splice(srcIdx, 1);
+                    if (target) {
+                        var tIdx = this.todos.indexOf(target);
+                        if (tIdx === -1) { this.todos.splice(srcIdx, 0, source); return; }
+                        this.todos.splice(tIdx, 0, source);
+                    } else {
+                        var last = filtered[filtered.length - 1];
+                        var lastIdx = this.todos.indexOf(last);
+                        if (lastIdx === -1) { this.todos.splice(srcIdx, 0, source); return; }
+                        this.todos.splice(lastIdx + 1, 0, source);
+                    }
                 },
                 // JS钩子 加载动画
                 beforeEnter(dom) {
@@ -685,11 +875,27 @@
                     that.windowWidth = window.fullWidth; // 宽
                     })()
                 };
+                document.addEventListener('mousemove', this.onDocMouseMove);
+                document.addEventListener('mouseup', this.onDocMouseUp);
+            },
+            beforeDestroy() {
+                this.cancelDragTimer();
+                this.stopDragLoop();
+                document.removeEventListener('mousemove', this.onDocMouseMove);
+                document.removeEventListener('mouseup', this.onDocMouseUp);
+                document.body.classList.remove('is-dragging');
             },
             directives: {
                 focus: {
                     inserted: function (el) {
-                        el.focus()
+                        el.focus();
+                        try {
+                            if (el.setSelectionRange && el.value) el.setSelectionRange(el.value.length, el.value.length);
+                        } catch (err) { }
+                        if (el.tagName === 'TEXTAREA') {
+                            el.style.height = '0px';
+                            el.style.height = el.scrollHeight + 'px';
+                        }
                     }
                 }
             },
@@ -808,6 +1014,13 @@
                 },
                 showEmptyTips() {
                     return this.filteredTodos.length === 0 && this.intention !== 'removed';
+                },
+                dragLineStyle: function () {
+                    return {
+                        top: this.dragLineTop + 'px',
+                        left: this.dragLineLeft + 'px',
+                        width: this.dragLineWidth + 'px'
+                    };
                 },
             },
         })
